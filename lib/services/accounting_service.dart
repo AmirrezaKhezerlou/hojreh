@@ -140,11 +140,15 @@ class AccountingService {
   }
 
   /// Record a sale (فروش), snapshotting unitCostAtSale on every line.
+  /// If [paymentMethod] is 'credit' and [customerId] is provided, updates customer debt & ledger.
   Future<int> recordSale({
     required List<CartLineInput> lines,
     String customerName = 'مشتری',
+    int? customerId,
     String paymentMethod = 'cash',
     int discount = 0,
+    int paidAmount = 0,
+    DateTime? dueDate,
     DateTime? createdAt,
   }) async {
     if (lines.isEmpty) {
@@ -152,6 +156,9 @@ class AccountingService {
     }
     if (discount < 0) {
       throw const AccountingException('تخفیف نمی‌تواند منفی باشد.');
+    }
+    if (paidAmount < 0) {
+      throw const AccountingException('مبلغ پیش‌پرداخت نمی‌تواند منفی باشد.');
     }
 
     return repo.db.transaction(() async {
@@ -186,6 +193,10 @@ class AccountingService {
 
       final netTotal = (grossTotal - discount).clamp(0, grossTotal);
       final netProfit = grossProfit - discount;
+      final effectivePaid = paymentMethod == 'credit'
+          ? paidAmount.clamp(0, netTotal)
+          : netTotal;
+      final now = createdAt ?? DateTime.now();
 
       final saleId = await repo.db.into(repo.db.sales).insert(
             SalesCompanion.insert(
@@ -193,11 +204,14 @@ class AccountingService {
               customerName: Value(
                 customerName.trim().isEmpty ? 'مشتری' : customerName.trim(),
               ),
+              customerId: Value(customerId),
               paymentMethod: Value(paymentMethod),
               discount: Value(discount),
+              paidAmount: Value(effectivePaid),
               totalAmount: netTotal,
               totalProfit: netProfit,
-              createdAt: Value(createdAt ?? DateTime.now()),
+              dueDate: Value(dueDate),
+              createdAt: Value(now),
             ),
           );
 
@@ -219,6 +233,42 @@ class AccountingService {
             );
       }
 
+      // Credit sale ledger update
+      if (paymentMethod == 'credit' && customerId != null) {
+        final customer = await repo.getCustomerById(customerId);
+        if (customer != null) {
+          final remainingDebt = netTotal - effectivePaid;
+          await repo.db.into(repo.db.customerLedgerEntries).insert(
+                CustomerLedgerEntriesCompanion.insert(
+                  customerId: customerId,
+                  type: 'sale',
+                  amount: netTotal,
+                  description: Value('فاکتور نسیه $invoiceNumber'),
+                  referenceSaleId: Value(saleId),
+                  createdAt: Value(now),
+                ),
+              );
+          if (effectivePaid > 0) {
+            await repo.db.into(repo.db.customerLedgerEntries).insert(
+                  CustomerLedgerEntriesCompanion.insert(
+                    customerId: customerId,
+                    type: 'prepayment',
+                    amount: -effectivePaid,
+                    description: Value('پیش‌پرداخت فاکتور $invoiceNumber'),
+                    referenceSaleId: Value(saleId),
+                    createdAt: Value(now),
+                  ),
+                );
+          }
+          await repo.updateCustomer(
+            customer.copyWith(
+              balance: customer.balance + remainingDebt,
+              dueDate: Value(dueDate ?? customer.dueDate),
+            ),
+          );
+        }
+      }
+
       await repo.updateSettings(
         settings.copyWith(nextSaleNumber: settings.nextSaleNumber + 1),
       );
@@ -227,7 +277,37 @@ class AccountingService {
     });
   }
 
+  /// Record a partial or full payment from a credit customer (تسویه نسیه).
+  Future<void> recordCustomerPayment({
+    required int customerId,
+    required int amount,
+    String description = 'دریافت وجه / تسویه نسیه',
+    DateTime? createdAt,
+  }) async {
+    if (amount <= 0) {
+      throw const AccountingException('مبلغ پرداخت باید بیشتر از صفر باشد.');
+    }
+    await repo.db.transaction(() async {
+      final customer = await repo.getCustomerById(customerId);
+      if (customer == null) {
+        throw const AccountingException('مشتری یافت نشد.');
+      }
+      await repo.db.into(repo.db.customerLedgerEntries).insert(
+            CustomerLedgerEntriesCompanion.insert(
+              customerId: customerId,
+              type: 'payment',
+              amount: -amount,
+              description: Value(description.trim()),
+              createdAt: Value(createdAt ?? DateTime.now()),
+            ),
+          );
+      final newBalance = customer.balance - amount;
+      await repo.updateCustomer(customer.copyWith(balance: newBalance));
+    });
+  }
+
   /// Record a full or partial sale return (مرجوعی فروش).
+  /// Also reduces customer debt if the sale was a credit sale linked to a customer.
   Future<int> recordSaleReturn({
     required int saleId,
     required List<ReturnLineInput> lines,
@@ -273,13 +353,14 @@ class AccountingService {
         );
       }
 
+      final now = createdAt ?? DateTime.now();
       final returnId = await repo.db.into(repo.db.returns).insert(
             ReturnsCompanion.insert(
               type: 'sale',
               referenceId: saleId,
               totalRefund: totalRefund,
               profitAdjustment: Value(-profitReduction),
-              createdAt: Value(createdAt ?? DateTime.now()),
+              createdAt: Value(now),
             ),
           );
 
@@ -317,6 +398,26 @@ class AccountingService {
           totalProfit: Value(sale.totalProfit - profitReduction),
         ),
       );
+
+      // Reduce credit customer balance on return
+      if (sale.paymentMethod == 'credit' && sale.customerId != null) {
+        final customer = await repo.getCustomerById(sale.customerId!);
+        if (customer != null) {
+          await repo.db.into(repo.db.customerLedgerEntries).insert(
+                CustomerLedgerEntriesCompanion.insert(
+                  customerId: customer.id,
+                  type: 'return',
+                  amount: -totalRefund,
+                  description: Value('مرجوعی فاکتور ${sale.invoiceNumber}'),
+                  referenceSaleId: Value(saleId),
+                  createdAt: Value(now),
+                ),
+              );
+          await repo.updateCustomer(
+            customer.copyWith(balance: customer.balance - totalRefund),
+          );
+        }
+      }
 
       return returnId;
     });

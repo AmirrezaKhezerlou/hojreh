@@ -1,14 +1,22 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../controllers/hojreh_controller.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../data/db/app_database.dart';
+import '../../services/excel_export_service.dart';
 import '../../services/pdf_invoice_service.dart';
+import '../../services/sales_query_service.dart';
+import '../customers/customers_page.dart';
+import 'return_form_page.dart';
 
 class SalesPage extends GetView<HojrehController> {
   const SalesPage({super.key});
@@ -16,6 +24,7 @@ class SalesPage extends GetView<HojrehController> {
   @override
   Widget build(BuildContext context) {
     final discountCtrl = TextEditingController();
+    final paidCtrl = TextEditingController();
     final customerCtrl = TextEditingController();
 
     return DefaultTabController(
@@ -41,6 +50,9 @@ class SalesPage extends GetView<HojrehController> {
                 Obx(() {
                   final products = controller.products;
                   final cart = controller.saleCart;
+                  final isCredit =
+                      controller.salePaymentMethod.value == 'credit';
+                  final customers = controller.customers;
 
                   return ListView(
                     padding: const EdgeInsets.all(16),
@@ -129,26 +141,6 @@ class SalesPage extends GetView<HojrehController> {
                           );
                         }),
                       const SizedBox(height: 12),
-                      TextField(
-                        key: const ValueKey('customer_name_field'),
-                        controller: customerCtrl,
-                        onChanged: (v) => controller.saleCustomerName.value = v,
-                        decoration: const InputDecoration(
-                          labelText: 'نام مشتری',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        key: const ValueKey('discount_field'),
-                        controller: discountCtrl,
-                        keyboardType: TextInputType.number,
-                        onChanged: (v) =>
-                            controller.saleDiscount.value = parseIntInput(v),
-                        decoration: const InputDecoration(
-                          labelText: 'تخفیف (تومان)',
-                        ),
-                      ),
-                      const SizedBox(height: 10),
                       Row(
                         children: [
                           for (final method in const ['cash', 'card', 'credit'])
@@ -176,6 +168,110 @@ class SalesPage extends GetView<HojrehController> {
                               ),
                             ),
                         ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (isCredit) ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<int?>(
+                                value: controller.saleCustomerId.value,
+                                decoration: const InputDecoration(
+                                  labelText: 'انتخاب مشتری نسیه',
+                                ),
+                                items: [
+                                  const DropdownMenuItem<int?>(
+                                    value: null,
+                                    child: Text('مشتری جدید / ثبت دستی'),
+                                  ),
+                                  ...customers.map(
+                                    (c) => DropdownMenuItem<int?>(
+                                      value: c.id,
+                                      child: Text(
+                                        '${c.name} (بدهی: ${formatNumber(c.balance)})',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (v) {
+                                  controller.saleCustomerId.value = v;
+                                  final match = customers
+                                      .firstWhereOrNull((c) => c.id == v);
+                                  if (match != null) {
+                                    customerCtrl.text = match.name;
+                                    controller.saleCustomerName.value =
+                                        match.name;
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            IconButton.outlined(
+                              tooltip: 'مدیریت نسیه‌ها',
+                              onPressed: () =>
+                                  Get.to(() => const CustomersPage()),
+                              icon: const Icon(Icons.people_outline),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: paidCtrl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: const [
+                            ThousandSeparatorInputFormatter(),
+                          ],
+                          onChanged: (v) =>
+                              controller.salePaidAmount.value = parseIntInput(v),
+                          decoration: const InputDecoration(
+                            labelText: 'پیش‌پرداخت (تومان)',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              initialDate: controller.saleDueDate.value ??
+                                  DateTime.now().add(const Duration(days: 7)),
+                              firstDate: DateTime(2020),
+                              lastDate:
+                                  DateTime.now().add(const Duration(days: 3650)),
+                            );
+                            if (picked != null) {
+                              controller.saleDueDate.value = picked;
+                            }
+                          },
+                          icon: const Icon(Icons.event_outlined),
+                          label: Text(
+                            controller.saleDueDate.value == null
+                                ? 'انتخاب تاریخ سررسید نسیه'
+                                : 'سررسید: ${formatJalaliDate(controller.saleDueDate.value!)}',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                      TextField(
+                        key: const ValueKey('customer_name_field'),
+                        controller: customerCtrl,
+                        onChanged: (v) => controller.saleCustomerName.value = v,
+                        decoration: const InputDecoration(
+                          labelText: 'نام مشتری',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        key: const ValueKey('discount_field'),
+                        controller: discountCtrl,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: const [
+                          ThousandSeparatorInputFormatter(),
+                        ],
+                        onChanged: (v) =>
+                            controller.saleDiscount.value = parseIntInput(v),
+                        decoration: const InputDecoration(
+                          labelText: 'تخفیف (تومان)',
+                        ),
                       ),
                       const SizedBox(height: 14),
                       Card(
@@ -208,6 +304,7 @@ class SalesPage extends GetView<HojrehController> {
                                 try {
                                   await controller.checkoutSale();
                                   discountCtrl.clear();
+                                  paidCtrl.clear();
                                   customerCtrl.clear();
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -231,51 +328,175 @@ class SalesPage extends GetView<HojrehController> {
                   );
                 }),
 
-                // Tab 2: Sales History + PDF + Returns
+                // Tab 2: Sales History with search, filters, sort, Excel export, PDF, full-page return
                 Obx(() {
-                  final sales = controller.sales;
-                  if (sales.isEmpty) {
-                    return const EmptyState(
-                      icon: Icons.receipt_long_outlined,
-                      message: 'هنوز فاکتور فروشی ثبت نشده است.',
-                    );
-                  }
-                  return ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: sales.length,
-                    itemBuilder: (ctx, i) {
-                      final s = sales[i];
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: ListTile(
-                          title: Text(
-                            '${s.invoiceNumber} - ${s.customerName}',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            '${formatJalaliDateTime(s.createdAt)} | ${paymentMethodLabel(s.paymentMethod)}\nمبلغ: ${formatToman(s.totalAmount)} | سود: ${formatToman(s.totalProfit)}',
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          isThreeLine: true,
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'چاپ فاکتور PDF',
-                                icon: const Icon(Icons.picture_as_pdf_outlined),
-                                onPressed: () => _openPdfOptions(context, s),
+                  final list = controller.filteredSales;
+                  return Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                onChanged: (v) =>
+                                    controller.salesQuery.value = v,
+                                decoration: const InputDecoration(
+                                  hintText: 'جست‌وجوی فاکتور یا مشتری...',
+                                  prefixIcon: Icon(Icons.search),
+                                  isDense: true,
+                                ),
                               ),
-                              IconButton(
-                                tooltip: 'مرجوعی فروش',
-                                icon: const Icon(Icons.undo_outlined),
-                                onPressed: () =>
-                                    _openReturnDialog(context, s),
-                              ),
-                            ],
-                          ),
+                            ),
+                            const SizedBox(width: 6),
+                            IconButton.outlined(
+                              tooltip: 'خروجی Excel (مطابق فیلتر)',
+                              icon: const Icon(Icons.table_view_outlined),
+                              onPressed: () async {
+                                final bytes =
+                                    ExcelExportService.exportSales(list);
+                                final dir = await getTemporaryDirectory();
+                                final file =
+                                    File('${dir.path}/hojreh_sales.xlsx');
+                                await file.writeAsBytes(bytes);
+                                await Share.shareXFiles(
+                                  [XFile(file.path)],
+                                  text: 'گزارش فروش حجره',
+                                );
+                              },
+                            ),
+                          ],
                         ),
-                      );
-                    },
+                      ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(
+                          children: [
+                            for (final m in const [
+                              ('all', 'همه'),
+                              ('cash', 'نقد'),
+                              ('card', 'کارت'),
+                              ('credit', 'نسیه'),
+                            ])
+                              Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: ChoiceChip(
+                                  label: Text(m.$2),
+                                  selected:
+                                      controller.salesPaymentFilter.value ==
+                                          m.$1,
+                                  selectedColor: AppTheme.black,
+                                  labelStyle: TextStyle(
+                                    fontSize: 11,
+                                    color: controller
+                                                .salesPaymentFilter.value ==
+                                            m.$1
+                                        ? AppTheme.white
+                                        : AppTheme.black,
+                                  ),
+                                  onSelected: (_) => controller
+                                      .salesPaymentFilter.value = m.$1,
+                                ),
+                              ),
+                            const SizedBox(width: 6),
+                            DropdownButton<SalesSortField>(
+                              value: controller.salesSortField.value,
+                              underline: const SizedBox.shrink(),
+                              items: const [
+                                DropdownMenuItem(
+                                  value: SalesSortField.date,
+                                  child: Text('مرتب: تاریخ',
+                                      style: TextStyle(fontSize: 12)),
+                                ),
+                                DropdownMenuItem(
+                                  value: SalesSortField.amount,
+                                  child: Text('مرتب: مبلغ',
+                                      style: TextStyle(fontSize: 12)),
+                                ),
+                                DropdownMenuItem(
+                                  value: SalesSortField.profit,
+                                  child: Text('مرتب: سود',
+                                      style: TextStyle(fontSize: 12)),
+                                ),
+                                DropdownMenuItem(
+                                  value: SalesSortField.customer,
+                                  child: Text('مرتب: مشتری',
+                                      style: TextStyle(fontSize: 12)),
+                                ),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) {
+                                  controller.salesSortField.value = v;
+                                }
+                              },
+                            ),
+                            IconButton(
+                              tooltip: 'معکوس کردن ترتیب',
+                              icon: Icon(
+                                controller.salesSortDesc.value
+                                    ? Icons.arrow_downward
+                                    : Icons.arrow_upward,
+                                size: 18,
+                              ),
+                              onPressed: () => controller.salesSortDesc.value =
+                                  !controller.salesSortDesc.value,
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: list.isEmpty
+                            ? const EmptyState(
+                                icon: Icons.receipt_long_outlined,
+                                message: 'فاکتوری مطابق فیلتر یافت نشد.',
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.all(12),
+                                itemCount: list.length,
+                                itemBuilder: (ctx, i) {
+                                  final s = list[i];
+                                  return Card(
+                                    margin: const EdgeInsets.only(bottom: 10),
+                                    child: ListTile(
+                                      title: Text(
+                                        '${s.invoiceNumber} - ${s.customerName}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      subtitle: Text(
+                                        '${formatJalaliDateTime(s.createdAt)} | ${paymentMethodLabel(s.paymentMethod)}\nمبلغ: ${formatToman(s.totalAmount)} | سود: ${formatToman(s.totalProfit)}',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      isThreeLine: true,
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'چاپ فاکتور PDF',
+                                            icon: const Icon(
+                                              Icons.picture_as_pdf_outlined,
+                                            ),
+                                            onPressed: () =>
+                                                _openPdfOptions(context, s),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'مرجوعی فروش',
+                                            icon:
+                                                const Icon(Icons.undo_outlined),
+                                            onPressed: () => Get.to(
+                                              () => ReturnFormPage(sale: s),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                      ),
+                    ],
                   );
                 }),
               ],
@@ -327,85 +548,6 @@ class SalesPage extends GetView<HojrehController> {
             allowPrinting: true,
             canChangePageFormat: false,
           ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openReturnDialog(BuildContext context, Sale sale) async {
-    final items = await controller.repo.getSaleItems(sale.id);
-    final returnable =
-        items.where((i) => i.quantity - i.returnedQty > 0).toList();
-
-    if (!context.mounted) return;
-    if (returnable.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('تمام اقلام این فاکتور مرجوع شده‌اند.')),
-      );
-      return;
-    }
-
-    var selected = returnable.first;
-    final qtyCtrl = TextEditingController(text: '1');
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => AlertDialog(
-          title: Text('مرجوعی فاکتور ${sale.invoiceNumber}'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<SaleItem>(
-                value: selected,
-                items: returnable
-                    .map(
-                      (i) => DropdownMenuItem(
-                        value: i,
-                        child: Text(
-                          '${i.productName} (قابل مرجوع: ${toPersianDigits(i.quantity - i.returnedQty)})',
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => selected = v);
-                },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: qtyCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'تعداد مرجوعی'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('انصراف'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final q = parseIntInput(qtyCtrl.text);
-                try {
-                  await controller.submitSaleReturn(
-                    saleId: sale.id,
-                    saleItemId: selected.id,
-                    quantity: q,
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx);
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(e.toString())),
-                    );
-                  }
-                }
-              },
-              child: const Text('ثبت مرجوعی'),
-            ),
-          ],
         ),
       ),
     );

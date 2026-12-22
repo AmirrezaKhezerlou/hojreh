@@ -1,5 +1,11 @@
 import 'package:drift/drift.dart';
 
+class Categories extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().unique()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
 class Products extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get name => text()();
@@ -11,6 +17,45 @@ class Products extends Table {
   IntColumn get sellPrice => integer().withDefault(const Constant(0))();
   IntColumn get stock => integer().withDefault(const Constant(0))();
   IntColumn get minStock => integer().withDefault(const Constant(5))();
+  /// Compressed local image path (or base64 stored inside backup).
+  TextColumn get imagePath => text().withDefault(const Constant(''))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class Customers extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text()();
+  TextColumn get phone => text().withDefault(const Constant(''))();
+  TextColumn get address => text().withDefault(const Constant(''))();
+  /// Maximum allowed credit balance in Toman (0 = no limit).
+  IntColumn get creditLimit => integer().withDefault(const Constant(0))();
+  /// Current outstanding debt (positive = customer owes shop).
+  IntColumn get balance => integer().withDefault(const Constant(0))();
+  DateTimeColumn get dueDate => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class CustomerLedgerEntries extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get customerId => integer().references(Customers, #id)();
+  /// sale | payment | prepayment | return
+  TextColumn get type => text()();
+  /// Signed impact on balance (+ increases debt, - reduces debt).
+  IntColumn get amount => integer()();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  IntColumn get referenceSaleId => integer().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+class Reminders extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get title => text()();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  DateTimeColumn get scheduledAt => dateTime()();
+  /// none | daily | weekly | monthly
+  TextColumn get repeatType => text().withDefault(const Constant('none'))();
+  BoolColumn get isDone => boolean().withDefault(const Constant(false))();
+  IntColumn get customerId => integer().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
@@ -37,11 +82,14 @@ class Sales extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get invoiceNumber => text()();
   TextColumn get customerName => text().withDefault(const Constant('مشتری'))();
+  IntColumn get customerId => integer().nullable()();
   /// cash | card | credit
   TextColumn get paymentMethod => text().withDefault(const Constant('cash'))();
   IntColumn get discount => integer().withDefault(const Constant(0))();
+  IntColumn get paidAmount => integer().withDefault(const Constant(0))();
   IntColumn get totalAmount => integer()();
   IntColumn get totalProfit => integer()();
+  DateTimeColumn get dueDate => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 

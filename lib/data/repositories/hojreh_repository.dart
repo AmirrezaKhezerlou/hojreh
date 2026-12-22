@@ -6,6 +6,51 @@ class HojrehRepository {
 
   HojrehRepository(this.db);
 
+  // ---------- Categories ----------
+
+  Future<List<Category>> getAllCategories() {
+    return (db.select(db.categories)..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .get();
+  }
+
+  Future<int> insertCategory(String name) {
+    return db.into(db.categories).insert(
+          CategoriesCompanion.insert(name: name.trim()),
+        );
+  }
+
+  Future<void> renameCategory({
+    required Category category,
+    required String newName,
+  }) async {
+    final trimmed = newName.trim();
+    await db.transaction(() async {
+      await db.update(db.categories).replace(category.copyWith(name: trimmed));
+      await (db.update(db.products)
+            ..where((t) => t.category.equals(category.name)))
+          .write(ProductsCompanion(category: Value(trimmed)));
+    });
+  }
+
+  Future<int> countProductsInCategory(String categoryName) async {
+    final list = await (db.select(db.products)
+          ..where((t) => t.category.equals(categoryName)))
+        .get();
+    return list.length;
+  }
+
+  Future<void> deleteCategory(Category category, {String? moveToCategory}) async {
+    await db.transaction(() async {
+      if (moveToCategory != null && moveToCategory.trim().isNotEmpty) {
+        await (db.update(db.products)
+              ..where((t) => t.category.equals(category.name)))
+            .write(ProductsCompanion(category: Value(moveToCategory.trim())));
+      }
+      await (db.delete(db.categories)..where((t) => t.id.equals(category.id)))
+          .go();
+    });
+  }
+
   // ---------- Products ----------
 
   Future<List<Product>> getAllProducts() {
@@ -33,6 +78,54 @@ class HojrehRepository {
 
   Future<int> deleteProduct(int id) {
     return (db.delete(db.products)..where((t) => t.id.equals(id))).go();
+  }
+
+  // ---------- Customers ----------
+
+  Future<List<Customer>> getAllCustomers() {
+    return (db.select(db.customers)
+          ..orderBy([(t) => OrderingTerm.desc(t.balance)]))
+        .get();
+  }
+
+  Future<Customer?> getCustomerById(int id) {
+    return (db.select(db.customers)..where((t) => t.id.equals(id)))
+        .getSingleOrNull();
+  }
+
+  Future<int> insertCustomer(CustomersCompanion entry) {
+    return db.into(db.customers).insert(entry);
+  }
+
+  Future<bool> updateCustomer(Customer customer) {
+    return db.update(db.customers).replace(customer);
+  }
+
+  Future<List<CustomerLedgerEntry>> getCustomerLedger(int customerId) {
+    return (db.select(db.customerLedgerEntries)
+          ..where((t) => t.customerId.equals(customerId))
+          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+        .get();
+  }
+
+  // ---------- Reminders ----------
+
+  Future<List<Reminder>> getAllReminders() {
+    return (db.select(db.reminders)
+          ..orderBy([(t) => OrderingTerm.asc(t.scheduledAt)]))
+        .get();
+  }
+
+  Future<int> insertReminder(RemindersCompanion entry) {
+    return db.into(db.reminders).insert(entry);
+  }
+
+  Future<bool> updateReminder(Reminder reminder) {
+    return db.update(db.reminders).replace(reminder);
+  }
+
+  Future<int> deleteReminder(int id) {
+    return (db.delete(db.reminders)..where((t) => t.id.equals(id))).go();
   }
 
   // ---------- Settings ----------

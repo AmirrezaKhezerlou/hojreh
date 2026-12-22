@@ -11,7 +11,11 @@ part 'app_database.g.dart';
 
 @DriftDatabase(
   tables: [
+    Categories,
     Products,
+    Customers,
+    CustomerLedgerEntries,
+    Reminders,
     Purchases,
     PurchaseItems,
     Sales,
@@ -27,12 +31,16 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.inMemory() : super(NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
         onCreate: (m) async {
           await m.createAll();
+          await into(categories).insert(
+            CategoriesCompanion.insert(name: 'عمومی'),
+            mode: InsertMode.insertOrIgnore,
+          );
           await into(shopSettings).insert(
             ShopSettingsCompanion.insert(
               shopName: const Value('فروشگاه حجره'),
@@ -40,6 +48,34 @@ class AppDatabase extends _$AppDatabase {
               nextPurchaseNumber: const Value(1001),
             ),
           );
+        },
+        onUpgrade: (m, from, to) async {
+          if (from < 2) {
+            await m.createTable(categories);
+            await m.createTable(customers);
+            await m.createTable(customerLedgerEntries);
+            await m.createTable(reminders);
+            await m.addColumn(products, products.imagePath);
+            await m.addColumn(sales, sales.customerId);
+            await m.addColumn(sales, sales.paidAmount);
+            await m.addColumn(sales, sales.dueDate);
+
+            // Seed default category and migrate existing distinct product categories
+            await into(categories).insert(
+              CategoriesCompanion.insert(name: 'عمومی'),
+              mode: InsertMode.insertOrIgnore,
+            );
+            final existingProducts = await select(products).get();
+            for (final prod in existingProducts) {
+              final catName = prod.category.trim();
+              if (catName.isNotEmpty) {
+                await into(categories).insert(
+                  CategoriesCompanion.insert(name: catName),
+                  mode: InsertMode.insertOrIgnore,
+                );
+              }
+            }
+          }
         },
       );
 }

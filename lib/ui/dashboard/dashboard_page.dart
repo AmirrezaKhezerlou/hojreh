@@ -1,10 +1,13 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../controllers/hojreh_controller.dart';
 import '../../core/utils/formatters.dart';
+import '../customers/customers_page.dart';
+import '../reminders/reminders_page.dart';
 
 class DashboardPage extends GetView<HojrehController> {
   const DashboardPage({super.key});
@@ -19,13 +22,181 @@ class DashboardPage extends GetView<HojrehController> {
       final invValue = controller.inventoryValue;
       final lowStock = controller.lowStockProducts;
       final weekTotals = controller.last7DaysSalesTotals;
+      final selectedDay = controller.selectedCalendarDay.value;
+
+      final dayReminders = controller.remindersForDay(selectedDay);
+      final dayDueCustomers = controller.dueCustomersForDay(selectedDay);
 
       final maxVal = weekTotals.fold<int>(0, (m, v) => v > m ? v : m);
       final maxY = maxVal == 0 ? 100000.0 : maxVal * 1.25;
 
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final days7 = List.generate(
+        7,
+        (i) => today.add(Duration(days: i - 3)),
+      );
+
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Compact 7-day Jalali calendar (3 days before, today in center, 3 days after)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'تقویم ۷ روزه',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                      Row(
+                        children: [
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: const Size(0, 28),
+                            ),
+                            onPressed: () => Get.to(() => const RemindersPage()),
+                            child: const Text(
+                              'یادآورها',
+                              style: TextStyle(
+                                color: AppTheme.black,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              minimumSize: const Size(0, 28),
+                            ),
+                            onPressed: () => Get.to(() => const CustomersPage()),
+                            child: const Text(
+                              'نسیه‌ها',
+                              style: TextStyle(
+                                color: AppTheme.black,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: days7.map((d) {
+                      final j = Jalali.fromDateTime(d);
+                      final isToday = d.year == today.year &&
+                          d.month == today.month &&
+                          d.day == today.day;
+                      final isSelected = d.year == selectedDay.year &&
+                          d.month == selectedDay.month &&
+                          d.day == selectedDay.day;
+                      final hasMarker = controller.dayHasMarker(d);
+
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => controller.selectedCalendarDay.value = d,
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 2),
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: isSelected
+                                  ? AppTheme.black
+                                  : isToday
+                                      ? const Color(0xFFE5E5E5)
+                                      : AppTheme.softGray,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: isToday
+                                    ? AppTheme.black
+                                    : AppTheme.borderGray,
+                                width: isToday ? 1.2 : 0.7,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  j.formatter.wN.substring(0, 1),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: isSelected
+                                        ? AppTheme.white
+                                        : AppTheme.midGray,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  toPersianDigits(j.day),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected
+                                        ? AppTheme.white
+                                        : AppTheme.black,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Container(
+                                  width: 5,
+                                  height: 5,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: hasMarker
+                                        ? (isSelected
+                                            ? AppTheme.white
+                                            : AppTheme.black)
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  if (dayReminders.isNotEmpty || dayDueCustomers.isNotEmpty) ...[
+                    const Divider(height: 16),
+                    ...dayReminders.map(
+                      (r) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(
+                          'یادآور: ${r.title}${r.isDone ? ' (انجام‌شد)' : ''}',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                    ...dayDueCustomers.map(
+                      (c) => Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text(
+                          'سررسید نسیه: ${c.name} (${formatToman(c.balance)})',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
@@ -59,8 +230,10 @@ class DashboardPage extends GetView<HojrehController> {
           const SizedBox(height: 10),
           Card(
             child: ListTile(
-              leading: const Icon(Icons.inventory_2_outlined,
-                  color: AppTheme.black),
+              leading: const Icon(
+                Icons.inventory_2_outlined,
+                color: AppTheme.black,
+              ),
               title: const Text(
                 'ارزش موجودی انبار (بر اساس قیمت خرید)',
                 style: TextStyle(fontSize: 13),

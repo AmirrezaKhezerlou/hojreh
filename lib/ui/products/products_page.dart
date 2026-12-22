@@ -1,11 +1,18 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../controllers/hojreh_controller.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../data/db/app_database.dart';
+import '../../services/excel_export_service.dart';
+import '../categories/categories_page.dart';
+import 'product_form_page.dart';
 
 class ProductsPage extends GetView<HojrehController> {
   const ProductsPage({super.key});
@@ -18,13 +25,42 @@ class ProductsPage extends GetView<HojrehController> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
-            child: TextField(
-              onChanged: (v) => query.value = v.trim(),
-              decoration: const InputDecoration(
-                hintText: 'جستجو با نام، کد یا بارکد...',
-                prefixIcon: Icon(Icons.search),
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    onChanged: (v) => query.value = v.trim(),
+                    decoration: const InputDecoration(
+                      hintText: 'جستجو با نام، کد یا بارکد...',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  tooltip: 'مدیریت دسته‌بندی‌ها',
+                  onPressed: () => Get.to(() => const CategoriesPage()),
+                  icon: const Icon(Icons.category_outlined),
+                ),
+                const SizedBox(width: 4),
+                IconButton.outlined(
+                  tooltip: 'خروجی Excel کالاها',
+                  onPressed: () async {
+                    final bytes = ExcelExportService.exportProducts(
+                      controller.products.toList(),
+                    );
+                    final dir = await getTemporaryDirectory();
+                    final file = File('${dir.path}/hojreh_products.xlsx');
+                    await file.writeAsBytes(bytes);
+                    await Share.shareXFiles(
+                      [XFile(file.path)],
+                      text: 'گزارش کالاهای حجره',
+                    );
+                  },
+                  icon: const Icon(Icons.table_view_outlined),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -50,9 +86,26 @@ class ProductsPage extends GetView<HojrehController> {
                 itemBuilder: (ctx, i) {
                   final p = list[i];
                   final isLow = p.stock <= p.minStock;
+                  final hasImg =
+                      p.imagePath.isNotEmpty && File(p.imagePath).existsSync();
+
                   return Card(
                     margin: const EdgeInsets.only(bottom: 10),
                     child: ListTile(
+                      leading: hasImg
+                          ? ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.file(
+                                File(p.imagePath),
+                                width: 44,
+                                height: 44,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.inventory_2_outlined,
+                              color: AppTheme.midGray,
+                            ),
                       title: Text(
                         p.name,
                         style: const TextStyle(fontWeight: FontWeight.w700),
@@ -72,7 +125,7 @@ class ProductsPage extends GetView<HojrehController> {
                             style: const TextStyle(fontSize: 12),
                           ),
                           Text(
-                            'موجودی: ${toPersianDigits(p.stock)} ${p.unit}${isLow ? ' (کمبود)' : ''}',
+                            'موجودی: ${formatNumber(p.stock)} ${p.unit}${isLow ? ' (کمبود)' : ''}',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -92,7 +145,7 @@ class ProductsPage extends GetView<HojrehController> {
                           PopupMenuButton<String>(
                             onSelected: (v) {
                               if (v == 'edit') {
-                                _openProductSheet(context, existing: p);
+                                Get.to(() => ProductFormPage(existing: p));
                               } else if (v == 'delete') {
                                 controller.deleteProduct(p.id);
                               }
@@ -119,171 +172,18 @@ class ProductsPage extends GetView<HojrehController> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openProductSheet(context),
+        onPressed: () => Get.to(() => const ProductFormPage()),
         icon: const Icon(Icons.add),
         label: const Text('کالای جدید'),
       ),
     );
   }
 
-  void _openProductSheet(BuildContext context, {Product? existing}) {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final codeCtrl = TextEditingController(text: existing?.code ?? '');
-    final barcodeCtrl = TextEditingController(text: existing?.barcode ?? '');
-    final catCtrl = TextEditingController(text: existing?.category ?? 'عمومی');
-    final unitCtrl = TextEditingController(text: existing?.unit ?? 'عدد');
-    final buyCtrl = TextEditingController(
-      text: existing != null ? existing.buyPrice.toString() : '',
-    );
-    final sellCtrl = TextEditingController(
-      text: existing != null ? existing.sellPrice.toString() : '',
-    );
-    final stockCtrl = TextEditingController(
-      text: existing != null ? existing.stock.toString() : '0',
-    );
-    final minStockCtrl = TextEditingController(
-      text: existing != null ? existing.minStock.toString() : '5',
-    );
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTheme.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(
-          right: 20,
-          left: 20,
-          top: 20,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                existing == null ? 'افزودن کالا' : 'ویرایش کالا',
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'نام کالا'),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: codeCtrl,
-                      decoration: const InputDecoration(labelText: 'کد کالا'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: barcodeCtrl,
-                      decoration: const InputDecoration(labelText: 'بارکد'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: catCtrl,
-                      decoration: const InputDecoration(labelText: 'دسته'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: unitCtrl,
-                      decoration: const InputDecoration(labelText: 'واحد'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: buyCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration:
-                          const InputDecoration(labelText: 'قیمت خرید (تومان)'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: sellCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration:
-                          const InputDecoration(labelText: 'قیمت فروش (تومان)'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: stockCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'موجودی'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: minStockCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration:
-                          const InputDecoration(labelText: 'حداقل موجودی'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              FilledButton(
-                onPressed: () async {
-                  if (nameCtrl.text.trim().isEmpty) return;
-                  await controller.saveProduct(
-                    existing: existing,
-                    name: nameCtrl.text,
-                    code: codeCtrl.text,
-                    barcode: barcodeCtrl.text,
-                    category: catCtrl.text,
-                    unit: unitCtrl.text,
-                    buyPrice: parseIntInput(buyCtrl.text),
-                    sellPrice: parseIntInput(sellCtrl.text),
-                    stock: parseIntInput(stockCtrl.text),
-                    minStock: parseIntInput(minStockCtrl.text, fallback: 5),
-                  );
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('ذخیره'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   void _openPurchaseSheet(BuildContext context, Product product) {
     final qtyCtrl = TextEditingController(text: '1');
-    final costCtrl =
-        TextEditingController(text: product.buyPrice.toString());
+    final costCtrl = TextEditingController(
+      text: formatNumber(product.buyPrice, persianDigits: false),
+    );
     final supplierCtrl = TextEditingController();
 
     showModalBottomSheet(
@@ -317,6 +217,7 @@ class ProductsPage extends GetView<HojrehController> {
             TextField(
               controller: qtyCtrl,
               keyboardType: TextInputType.number,
+              inputFormatters: const [ThousandSeparatorInputFormatter()],
               decoration:
                   InputDecoration(labelText: 'تعداد ورودی (${product.unit})'),
             ),
@@ -324,6 +225,7 @@ class ProductsPage extends GetView<HojrehController> {
             TextField(
               controller: costCtrl,
               keyboardType: TextInputType.number,
+              inputFormatters: const [ThousandSeparatorInputFormatter()],
               decoration:
                   const InputDecoration(labelText: 'قیمت خرید واحد (تومان)'),
             ),
