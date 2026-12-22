@@ -54,12 +54,12 @@ class SettingsPage extends GetView<HojrehController> {
                     final result = await FilePicker.pickFiles(
                       type: FileType.image,
                     );
-                    if (result != null && result.files.single.path != null) {
+                    if (result.isNotEmpty && result.first.path != null) {
                       await controller.saveSettings(
                         shopName: nameCtrl.text,
                         phone: phoneCtrl.text,
                         address: addrCtrl.text,
-                        logoPath: result.files.single.path,
+                        logoPath: result.first.path,
                       );
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -130,11 +130,11 @@ class SettingsPage extends GetView<HojrehController> {
                       type: FileType.custom,
                       allowedExtensions: ['json'],
                     );
-                    if (result == null || result.files.single.path == null) {
+                    if (result.isEmpty || result.first.path == null) {
                       return;
                     }
                     final content =
-                        await File(result.files.single.path!).readAsString();
+                        await File(result.first.path!).readAsString();
                     await controller.backup.importFromJson(content);
                     await controller.refreshAll();
                     if (context.mounted) {
