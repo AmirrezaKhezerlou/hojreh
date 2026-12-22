@@ -1,7 +1,7 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide Value;
 import 'package:hojreh/controllers/hojreh_controller.dart';
 import 'package:hojreh/data/db/app_database.dart';
 import 'package:hojreh/data/repositories/hojreh_repository.dart';

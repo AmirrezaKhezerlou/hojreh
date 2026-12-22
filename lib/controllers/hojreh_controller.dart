@@ -1,5 +1,5 @@
 import 'package:drift/drift.dart' show Value;
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide Value;
 
 import '../data/db/app_database.dart';
 import '../data/repositories/hojreh_repository.dart';
