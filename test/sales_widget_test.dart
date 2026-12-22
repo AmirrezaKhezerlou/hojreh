@@ -12,6 +12,11 @@ import 'package:hojreh/ui/sales/sales_page.dart';
 void main() {
   testWidgets('record a sale via SalesPage updates cart and saves invoice',
       (tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     Get.reset();
     final db = AppDatabase.inMemory();
     final repo = HojrehRepository(db);
@@ -53,12 +58,6 @@ void main() {
       'رضا محمدی',
     );
     final checkoutBtn = find.byKey(const ValueKey('checkout_button'));
-    await tester.scrollUntilVisible(
-      checkoutBtn,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
     await tester.tap(checkoutBtn);
     await tester.pumpAndSettle();
 
