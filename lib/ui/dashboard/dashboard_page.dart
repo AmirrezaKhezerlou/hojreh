@@ -1,0 +1,244 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../../app/theme/app_theme.dart';
+import '../../controllers/hojreh_controller.dart';
+import '../../core/utils/formatters.dart';
+
+class DashboardPage extends GetView<HojrehController> {
+  const DashboardPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final dailySales = controller.dailySalesTotal;
+      final dailyProfit = controller.dailyProfitTotal;
+      final monthlySales = controller.monthlySalesTotal;
+      final monthlyProfit = controller.monthlyProfitTotal;
+      final invValue = controller.inventoryValue;
+      final lowStock = controller.lowStockProducts;
+      final weekTotals = controller.last7DaysSalesTotals;
+
+      final maxVal = weekTotals.fold<int>(0, (m, v) => v > m ? v : m);
+      final maxY = maxVal == 0 ? 100000.0 : maxVal * 1.25;
+
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 10,
+            mainAxisSpacing: 10,
+            childAspectRatio: 1.5,
+            children: [
+              _MetricCard(
+                label: 'فروش امروز',
+                value: formatToman(dailySales),
+                icon: Icons.today_outlined,
+              ),
+              _MetricCard(
+                label: 'سود امروز',
+                value: formatToman(dailyProfit),
+                icon: Icons.trending_up_outlined,
+              ),
+              _MetricCard(
+                label: 'فروش ماه',
+                value: formatToman(monthlySales),
+                icon: Icons.calendar_month_outlined,
+              ),
+              _MetricCard(
+                label: 'سود ماه',
+                value: formatToman(monthlyProfit),
+                icon: Icons.account_balance_wallet_outlined,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.inventory_2_outlined,
+                  color: AppTheme.black),
+              title: const Text(
+                'ارزش موجودی انبار (بر اساس قیمت خرید)',
+                style: TextStyle(fontSize: 13),
+              ),
+              subtitle: Text(
+                formatToman(invValue),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.black,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'نمودار فروش ۷ روز گذشته',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: 180,
+                    child: BarChart(
+                      BarChartData(
+                        maxY: maxY,
+                        gridData: const FlGridData(
+                          show: true,
+                          drawVerticalLine: false,
+                        ),
+                        borderData: FlBorderData(show: false),
+                        titlesData: FlTitlesData(
+                          topTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          rightTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          leftTitles: const AxisTitles(
+                            sideTitles: SideTitles(showTitles: false),
+                          ),
+                          bottomTitles: AxisTitles(
+                            sideTitles: SideTitles(
+                              showTitles: true,
+                              getTitlesWidget: (val, meta) {
+                                final idx = val.toInt();
+                                return Text(
+                                  toPersianDigits('${7 - idx}ر'),
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: AppTheme.darkGray,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                        barGroups: weekTotals.asMap().entries.map((entry) {
+                          return BarChartGroupData(
+                            x: entry.key,
+                            barRods: [
+                              BarChartRodData(
+                                toY: entry.value.toDouble(),
+                                color: AppTheme.black,
+                                width: 16,
+                                borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(4),
+                                ),
+                              ),
+                            ],
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'هشدار کمبود موجودی (${toPersianDigits(lowStock.length)})',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (lowStock.isEmpty)
+                    const Text(
+                      'همه کالاها موجودی کافی دارند.',
+                      style: TextStyle(color: AppTheme.darkGray, fontSize: 13),
+                    )
+                  else
+                    ...lowStock.map(
+                      (p) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.warning_amber_outlined,
+                          color: AppTheme.black,
+                        ),
+                        title: Text(p.name),
+                        trailing: Text(
+                          '${toPersianDigits(p.stock)} ${p.unit}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+
+  const _MetricCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Icon(icon, size: 20, color: AppTheme.darkGray),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.midGray,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppTheme.black,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
