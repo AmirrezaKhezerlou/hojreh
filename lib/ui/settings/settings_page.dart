@@ -51,7 +51,7 @@ class SettingsPage extends GetView<HojrehController> {
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final result = await FilePicker.platform.pickFiles(
+                    final result = await FilePicker.pickFiles(
                       type: FileType.image,
                     );
                     if (result != null && result.files.single.path != null) {
@@ -126,7 +126,7 @@ class SettingsPage extends GetView<HojrehController> {
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final result = await FilePicker.platform.pickFiles(
+                    final result = await FilePicker.pickFiles(
                       type: FileType.custom,
                       allowedExtensions: ['json'],
                     );
