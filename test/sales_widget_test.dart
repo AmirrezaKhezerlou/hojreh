@@ -53,7 +53,11 @@ void main() {
       'رضا محمدی',
     );
     final checkoutBtn = find.byKey(const ValueKey('checkout_button'));
-    await tester.ensureVisible(checkoutBtn);
+    await tester.scrollUntilVisible(
+      checkoutBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(checkoutBtn);
     await tester.pumpAndSettle();
