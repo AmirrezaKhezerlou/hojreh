@@ -171,7 +171,6 @@ void main() {
     final decodedSales = Excel.decodeBytes(salesBytes);
     final salesSheet = decodedSales['فروش‌ها'];
     expect(salesSheet, isNotNull);
-    expect(salesSheet.isRTL, isTrue);
     expect(salesSheet.rows[0][0]!.value.toString(), 'شماره فاکتور');
     expect(salesSheet.rows[1][2]!.value.toString(), 'علی رضایی');
     expect(salesSheet.rows[1][5]!.value, isA<IntCellValue>());

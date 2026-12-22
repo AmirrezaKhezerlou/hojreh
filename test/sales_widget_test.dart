@@ -52,7 +52,10 @@ void main() {
       find.byKey(const ValueKey('customer_name_field')),
       'رضا محمدی',
     );
-    await tester.tap(find.byKey(const ValueKey('checkout_button')));
+    final checkoutBtn = find.byKey(const ValueKey('checkout_button'));
+    await tester.ensureVisible(checkoutBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(checkoutBtn);
     await tester.pumpAndSettle();
 
     expect(ctrl.sales.length, 1);

@@ -26,6 +26,7 @@ class SalesPage extends GetView<HojrehController> {
     final discountCtrl = TextEditingController();
     final paidCtrl = TextEditingController();
     final customerCtrl = TextEditingController();
+    final productSearch = ''.obs;
 
     return DefaultTabController(
       length: 2,
@@ -65,49 +66,71 @@ class SalesPage extends GetView<HojrehController> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      if (products.isEmpty)
-                        const Card(
-                          child: Padding(
-                            padding: EdgeInsets.all(16),
-                            child: Text('ابتدا از تب کالاها، کالا اضافه کنید.'),
-                          ),
-                        )
-                      else
-                        SizedBox(
-                          height: 180,
-                          child: Card(
-                            child: ListView.separated(
-                              itemCount: products.length,
-                              separatorBuilder: (_, __) =>
-                                  const Divider(height: 1),
-                              itemBuilder: (ctx, i) {
-                                final p = products[i];
-                                return ListTile(
-                                  key: ValueKey('add_product_${p.id}'),
-                                  dense: true,
-                                  title: Text(
-                                    p.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    'موجودی: ${formatNumber(p.stock)} | ${formatToman(p.sellPrice)}',
-                                    style: const TextStyle(fontSize: 11),
-                                  ),
-                                  trailing: const Icon(
-                                    Icons.add_circle_outline,
-                                    size: 20,
-                                  ),
-                                  enabled: p.stock > 0,
-                                  onTap: p.stock > 0
-                                      ? () => controller.addToCart(p)
-                                      : null,
-                                );
-                              },
-                            ),
-                          ),
+                      TextField(
+                        onChanged: (v) => productSearch.value = v.trim(),
+                        decoration: const InputDecoration(
+                          hintText: 'جست‌وجوی کالا با نام، کد یا بارکد...',
+                          prefixIcon: Icon(Icons.search),
+                          isDense: true,
                         ),
+                      ),
+                      const SizedBox(height: 8),
+                      Builder(
+                        builder: (ctx) {
+                          final q = productSearch.value.toLowerCase();
+                          final filteredProducts = products.where((p) {
+                            if (q.isEmpty) return true;
+                            return p.name.toLowerCase().contains(q) ||
+                                p.code.toLowerCase().contains(q) ||
+                                p.barcode.toLowerCase().contains(q);
+                          }).toList();
+
+                          if (filteredProducts.isEmpty) {
+                            return const Card(
+                              child: Padding(
+                                padding: EdgeInsets.all(16),
+                                child: Text('کالایی مطابق جست‌وجو یافت نشد.'),
+                              ),
+                            );
+                          }
+
+                          return SizedBox(
+                            height: 180,
+                            child: Card(
+                              child: ListView.separated(
+                                itemCount: filteredProducts.length,
+                                separatorBuilder: (_, __) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (ctx, i) {
+                                  final p = filteredProducts[i];
+                                  return ListTile(
+                                    key: ValueKey('add_product_${p.id}'),
+                                    dense: true,
+                                    title: Text(
+                                      p.name,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      'موجودی: ${formatNumber(p.stock)} | ${formatToman(p.sellPrice)}',
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 20,
+                                    ),
+                                    enabled: p.stock > 0,
+                                    onTap: p.stock > 0
+                                        ? () => controller.addToCart(p)
+                                        : null,
+                                  );
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                       const SizedBox(height: 16),
                       const Text(
                         'سبد فروش',
