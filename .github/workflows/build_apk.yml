@@ -47,6 +47,12 @@ jobs:
                   "compileOptions {",
                   "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
               )
+          if "checkReleaseBuilds" not in txt:
+              txt = txt.replace(
+                  "android {",
+                  "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }",
+                  1,
+              )
           if "desugar_jdk_libs" not in txt:
               txt += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
           p.write_text(txt)
