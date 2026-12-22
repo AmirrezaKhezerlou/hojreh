@@ -1,6 +1,5 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:excel/excel.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hojreh/core/utils/formatters.dart';
 import 'package:hojreh/data/db/app_database.dart';
@@ -172,7 +171,7 @@ void main() {
     final decodedSales = Excel.decodeBytes(salesBytes);
     final salesSheet = decodedSales['فروش‌ها'];
     expect(salesSheet, isNotNull);
-    expect(salesSheet!.isRTL, isTrue);
+    expect(salesSheet.isRTL, isTrue);
     expect(salesSheet.rows[0][0]!.value.toString(), 'شماره فاکتور');
     expect(salesSheet.rows[1][2]!.value.toString(), 'علی رضایی');
     expect(salesSheet.rows[1][5]!.value, isA<IntCellValue>());
@@ -198,7 +197,7 @@ void main() {
     final prodBytes = ExcelExportService.exportProducts(products);
     final decodedProd = Excel.decodeBytes(prodBytes);
     final prodSheet = decodedProd['کالاها'];
-    expect(prodSheet!.rows[1][2]!.value, isA<TextCellValue>());
+    expect(prodSheet.rows[1][2]!.value, isA<TextCellValue>());
     expect(prodSheet.rows[1][2]!.value.toString(), '6260123456789');
   });
 

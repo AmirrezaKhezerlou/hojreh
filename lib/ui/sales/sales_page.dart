@@ -73,23 +73,40 @@ class SalesPage extends GetView<HojrehController> {
                           ),
                         )
                       else
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: products.map((p) {
-                            return ActionChip(
-                              key: ValueKey('add_product_${p.id}'),
-                              backgroundColor: AppTheme.white,
-                              side: const BorderSide(color: AppTheme.borderGray),
-                              label: Text(
-                                '${p.name} (${toPersianDigits(p.stock)})',
-                                style: const TextStyle(color: AppTheme.black),
-                              ),
-                              onPressed: p.stock > 0
-                                  ? () => controller.addToCart(p)
-                                  : null,
-                            );
-                          }).toList(),
+                        SizedBox(
+                          height: 180,
+                          child: Card(
+                            child: ListView.separated(
+                              itemCount: products.length,
+                              separatorBuilder: (_, __) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (ctx, i) {
+                                final p = products[i];
+                                return ListTile(
+                                  key: ValueKey('add_product_${p.id}'),
+                                  dense: true,
+                                  title: Text(
+                                    p.name,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    'موجودی: ${formatNumber(p.stock)} | ${formatToman(p.sellPrice)}',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.add_circle_outline,
+                                    size: 20,
+                                  ),
+                                  enabled: p.stock > 0,
+                                  onTap: p.stock > 0
+                                      ? () => controller.addToCart(p)
+                                      : null,
+                                );
+                              },
+                            ),
+                          ),
                         ),
                       const SizedBox(height: 16),
                       const Text(

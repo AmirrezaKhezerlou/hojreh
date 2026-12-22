@@ -19,10 +19,13 @@ void main() {
       id: 1,
       invoiceNumber: 'S-1001',
       customerName: 'مشتری نمونه - Ali',
+      customerId: null,
       paymentMethod: 'card',
       discount: 10000,
+      paidAmount: 240000,
       totalAmount: 240000,
       totalProfit: 50000,
+      dueDate: null,
       createdAt: DateTime(2026, 12, 22, 14, 30),
     );
 

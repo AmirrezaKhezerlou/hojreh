@@ -20,6 +20,8 @@ class HojrehApp extends StatelessWidget {
       title: 'حجره',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ThemeMode.system,
       initialBinding: InitialBinding(),
       initialRoute: AppRoutes.home,
       getPages: AppPages.pages,
