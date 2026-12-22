@@ -37,6 +37,21 @@ jobs:
           if [ -f "android/app/src/main/AndroidManifest.xml" ]; then
             sed -i 's/android:label="[^"]*"/android:label="حجره"/' android/app/src/main/AndroidManifest.xml
           fi
+          if [ -f "android/app/build.gradle.kts" ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          txt = p.read_text()
+          if "isCoreLibraryDesugaringEnabled" not in txt:
+              txt = txt.replace(
+                  "compileOptions {",
+                  "compileOptions {\n        isCoreLibraryDesugaringEnabled = true",
+              )
+          if "desugar_jdk_libs" not in txt:
+              txt += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+          p.write_text(txt)
+          PY
+          fi
 
       - name: Install dependencies
         run: flutter pub get
